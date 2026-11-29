@@ -69,6 +69,7 @@ const initialState = {
   openGroups: ['general', 'foundation', 'core'],
   historyOpen: false,
   historyYear: '2026-2027',
+  fitness: { year: '2026-2027', sex: 'male', scores: { bmi: '', vitalCapacity: '', fiftyMeter: '', sitReach: '', longJump: '', strength: '', endurance: '' } },
   query: '',
   term: '全部学期',
   recordFilter: 'all',
@@ -144,6 +145,7 @@ function renderHeader(route) {
     courses: ['课程', '查询课程、查看修读进度并规划选课'],
     curriculum: ['培养方案', '人工智能专业 · 课程模块与学分要求'],
     gpa: ['绩点', '估算正在修读课程成绩 · 查看历史 GPA'],
+    fitness: ['体测计算器', '录入各项目得分，估算年度体测成绩'],
     me: ['我的', '账号、课程记录与内测反馈'],
     'course-detail': ['课程详情', '课程信息与开课安排'],
     history: ['学年成绩', '历史课程成绩与学年 GPA'],
@@ -348,6 +350,30 @@ function renderGpa() {
     </section>`;
 }
 
+const fitnessItems = [
+  { id: 'bmi', label: '体重指数（BMI）', weight: 15 },
+  { id: 'vitalCapacity', label: '肺活量', weight: 15 },
+  { id: 'fiftyMeter', label: '50 米跑', weight: 20 },
+  { id: 'sitReach', label: '坐位体前屈', weight: 10 },
+  { id: 'longJump', label: '立定跳远', weight: 10 },
+  { id: 'strength', label: '引体向上 / 仰卧起坐', weight: 10 },
+  { id: 'endurance', label: '1000 米 / 800 米跑', weight: 20 },
+];
+function fitnessSummary() {
+  const scores = state.fitness.scores;
+  if (fitnessItems.some(item => scores[item.id] === '' || scores[item.id] == null || !Number.isFinite(Number(scores[item.id])))) return null;
+  return fitnessItems.reduce((sum, item) => sum + Number(scores[item.id]) * item.weight / 100, 0);
+}
+function renderFitness() {
+  const total = fitnessSummary();
+  const level = total == null ? '待录入' : total >= 90 ? '优秀' : total >= 80 ? '良好' : total >= 60 ? '及格' : '不及格';
+  return `<div class="notice">依据《国家学生体质健康标准（2014年修订）》大学生组项目权重进行加权估算。请录入各项目换算后的单项得分（0–100），不是原始测试数值。</div>
+    <section class="card card-pad fitness-card"><div class="card-title-row"><div><h3>体测成绩估算</h3><p class="muted tiny">成绩仅保存在此浏览器</p></div><span class="pill pill-blue">大学生组</span></div>
+    <div class="fitness-score-list">${fitnessItems.map(item => `<label class="fitness-score-row"><span><b>${item.label}</b><small>权重 ${item.weight}%</small></span><span class="fitness-input-wrap"><input data-fitness-score="${item.id}" type="number" min="0" max="100" step="0.1" value="${esc(state.fitness.scores[item.id])}" placeholder="单项分" aria-label="${item.label}单项得分"><small>分</small></span></label>`).join('')}</div>
+    <div class="fitness-result"><div><small>估算总分</small><strong>${total == null ? '—' : total.toFixed(1)}</strong></div><div><small>等级</small><b class="pill ${total == null ? 'pill-gray' : total >= 90 ? 'pill-green' : total >= 80 ? 'pill-blue' : total >= 60 ? 'pill-yellow' : 'pill-red'}">${level}</b></div></div>
+    <p class="accordion-note">单项得分需按对应性别、年龄和学校采用的评分表，将身高体重及各项原始成绩换算后填写。本工具当前不替代浙大体艺部成绩系统，也未包含毕业总评等校内规则。</p></section>`;
+}
+
 function renderHistoryYear(year) {
   const rows = state.history.filter(row => row.year === year);
   const byTerm = Object.groupBy ? Object.groupBy(rows, row => row.term) : rows.reduce((groups, row) => ((groups[row.term] ||= []).push(row), groups), {});
@@ -402,6 +428,7 @@ function render() {
   const view = route.page === 'courses' ? renderCourses()
     : route.page === 'curriculum' ? renderCurriculum()
     : route.page === 'gpa' ? renderGpa()
+    : route.page === 'fitness' ? renderFitness()
     : route.page === 'me' ? renderMy()
     : route.page === 'course-detail' ? renderCourseDetail(route.param)
     : route.page === 'history' ? renderHistoryYear(route.param || state.historyYear)
@@ -470,6 +497,11 @@ appView.addEventListener('change', event => {
   if (event.target.id === 'term-select') { state.term = event.target.value; saveState(); render(); }
   if (event.target.id === 'history-year') { state.historyYear = event.target.value; saveState(); }
   if (event.target.id === 'plan-term') { state.plannerTerm = event.target.value; saveState(); render(); }
+  if (event.target.matches('[data-fitness-score]')) {
+    const value = event.target.value;
+    state.fitness.scores[event.target.dataset.fitnessScore] = value === '' ? '' : Math.max(0, Math.min(100, Number(value)));
+    saveState(); render();
+  }
 });
 appView.addEventListener('click', event => {
   const target = event.target.closest('[data-action]');
